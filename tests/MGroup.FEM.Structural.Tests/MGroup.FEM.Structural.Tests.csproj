@@ -49,6 +49,5 @@
 
 	<ItemGroup>
 		<Folder Include="ExampleModels\" />
-		<Folder Include="Commons\" />
 	</ItemGroup>
 </Project>
