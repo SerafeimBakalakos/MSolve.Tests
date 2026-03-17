@@ -5,14 +5,14 @@ using System.Text;
 using System.Threading.Tasks;
 using MGroup.Constitutive.Structural;
 using MGroup.Constitutive.Structural.BoundaryConditions;
-using MGroup.FEM.Structural.Tests.FemExtentions;
+using MGroup.FEM.Structural.Tests.Plates.FemExtentions;
 using MGroup.LinearAlgebra.Vectors;
 using MGroup.MSolve.DataStructures;
 using MGroup.MSolve.Discretization;
 using MGroup.MSolve.Discretization.Dofs;
 using MGroup.MSolve.Discretization.Entities;
 
-namespace MGroup.FEM.Structural.Tests.Commons
+namespace MGroup.FEM.Structural.Tests.Plates.Commons
 {
 	public class BodyForcesConverter
 	{
@@ -25,7 +25,7 @@ namespace MGroup.FEM.Structural.Tests.Commons
 				INode node = element.Nodes[n];
 				result.Add(new NodalLoad(node, StructuralDof.TranslationZ, elementForces[3 * n]));
 				result.Add(new NodalLoad(node, StructuralDof.RotationX, elementForces[3 * n + 1]));
-				result.Add(new NodalLoad(node, StructuralDof.TranslationZ, elementForces[3 * n + 2]));
+				result.Add(new NodalLoad(node, StructuralDof.RotationY, elementForces[3 * n + 2]));
 			}
 			return result;
 		}

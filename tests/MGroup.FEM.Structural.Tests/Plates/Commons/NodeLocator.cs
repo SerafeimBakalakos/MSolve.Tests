@@ -5,7 +5,7 @@ using System.Text;
 using System.Threading.Tasks;
 using MGroup.MSolve.Discretization.Entities;
 
-namespace MGroup.FEM.Structural.Tests.Commons
+namespace MGroup.FEM.Structural.Tests.Plates.Commons
 {
 	public class NodeLocator
 	{
@@ -15,7 +15,7 @@ namespace MGroup.FEM.Structural.Tests.Commons
 		public NodeLocator(Model model, double distanceTolerance)
 		{
 			this.model = model;
-			this.tolerance = distanceTolerance;
+			tolerance = distanceTolerance;
 		}
 
 		public INode FindNodeWithXY(double targetX, double targetY, double targetZ)

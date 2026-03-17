@@ -13,7 +13,7 @@ using MGroup.MSolve.Discretization.Entities;
 using Microsoft.VisualStudio.TestPlatform.ObjectModel;
 using TriangleNet.Topology;
 
-namespace MGroup.FEM.Structural.Tests.FemExtentions
+namespace MGroup.FEM.Structural.Tests.Plates.FemExtentions
 {
 	/// <summary>
 	/// Plate element with 4 nodes and 3 dofs per node: translation z, rotation around x, rotation around y. Follows Krichhoff-Love plate theory.
@@ -37,16 +37,16 @@ namespace MGroup.FEM.Structural.Tests.FemExtentions
 			IReadOnlyList<INode> nodes, double youngModulus, double poissonRatio, double thickness)
 		{
 			// Check that nodes create a rectangle
-			if ((nodes[0].Y != nodes[1].Y) || (nodes[2].Y != nodes[3].Y)
-				|| (nodes[1].X != nodes[2].X) || (nodes[3].X != nodes[0].X)
-				|| (nodes[1].X <= nodes[0].X) || (nodes[2].Y <= nodes[1].Y))
+			if (nodes[0].Y != nodes[1].Y || nodes[2].Y != nodes[3].Y
+				|| nodes[1].X != nodes[2].X || nodes[3].X != nodes[0].X
+				|| nodes[1].X <= nodes[0].X || nodes[2].Y <= nodes[1].Y)
 			{
 				throw new ArgumentException("The nodes provided to this ractangular element do not form a rectangle.");
 			}
 
-			this.Nodes = nodes;
+			Nodes = nodes;
 			this.poissonRatio = poissonRatio;
-			this.bendingStiffness = youngModulus * Math.Pow(thickness, 3) / (12 * (1 - Math.Pow(poissonRatio, 2)));
+			bendingStiffness = youngModulus * Math.Pow(thickness, 3) / (12 * (1 - Math.Pow(poissonRatio, 2)));
 		}
 
 		public int ID { get; set; }
@@ -59,9 +59,45 @@ namespace MGroup.FEM.Structural.Tests.FemExtentions
 
 		public IElementDofEnumerator DofEnumerator { get; set; } = new GenericDofEnumerator();
 
-		public double CalcDisplacementAt(double[] localCoords, double[] nodalDisplacements)
+		public double CalcVerticalDisplacementAt(double[] localCoords, double[] nodalDisplacements)
 		{
-			throw new NotImplementedException();
+			// Calculate the inverse of matrix 'A', needed for the shape functions.
+			double a = 0.5 * (Nodes[1].X - Nodes[0].X);
+			double b = 0.5 * (Nodes[2].Y - Nodes[1].Y);
+			double a2 = a * a;
+			double a3 = a2 * a;
+			double a4 = a3 * a;
+			double b2 = b * b;
+			double b3 = b2 * b;
+			double b4 = b3 * b;
+
+			var invA = Matrix.CreateFromArray(new double[,] {
+				{  2*a3*b3, a3*b4, a4*b3, 2*a3*b3, a3*b4, -a4*b3, 2*a3*b3, -a3*b4, -a4*b3, 2*a3*b3, -a3*b4, a4*b3 },
+				{ - 3 * a2*b3, -a2*b4, -a3*b3, 3 * a2*b3, a2*b4, -a3*b3, 3 * a2*b3, -a2*b4, -a3*b3, -3 * a2*b3, a2*b4, -a3*b3 },
+				{ -3 * a3*b2, -a3*b3, -a4*b2, -3 * a3*b2, -a3*b3, a4*b2, 3 * a3*b2, -a3*b3, -a4*b2, 3 * a3*b2, -a3*b3, a4*b2 },
+				{ 0, 0, -a2*b3, 0, 0, a2*b3, 0, 0, a2*b3, 0, 0, -a2*b3 },
+				{ 4 * a2*b2, a2*b3, a3*b2, -4 * a2*b2, -a2*b3, a3*b2, 4 * a2*b2, -a2*b3, -a3*b2, -4 * a2*b2, a2*b3, -a3*b2 },
+				{ 0, -a3*b2, 0, 0, -a3*b2, 0, 0, a3*b2, 0, 0, a3*b2, 0 },
+				{ b3, 0, a*b3, -b3, 0, a*b3, -b3, 0, a*b3, b3, 0, a*b3 },
+				{ 0, 0, a2*b2, 0, 0, -a2*b2, 0, 0, a2*b2, 0, 0, -a2*b2 },
+				{ 0, a2*b2, 0, 0, -a2*b2, 0, 0, a2*b2, 0, 0, -a2*b2, 0 },
+				{ a3, a3*b, 0, a3, a3*b, 0, -a3, a3*b, 0, -a3, a3*b, 0 },
+				{ -b2, 0, -a*b2, b2, 0, -a*b2, -b2, 0, a*b2, b2, 0, a*b2 },
+				{ -a2, -a2*b, 0, a2, a2*b, 0, -a2, a2*b, 0, a2, -a2*b, 0 },
+			});
+			invA.ScaleIntoThis(1 / (8 * a3 * b3));
+
+			// Row vector 'x', with dimensions (1 x ndofs), needed to calculate the shape functions
+			double x = localCoords[0];
+			double y = localCoords[1];
+			var vectorX = Vector.CreateFromArray(new double[] {
+				1, x, y, x*x, x*y, y*y, x*x*x, x*x*y, x*y*y,  y*y*y, x*x*x*y, x*y*y*y 
+			});
+
+			// Apply them
+			var u = Vector.CreateFromArray(nodalDisplacements);
+			double w = vectorX * (invA * u);
+			return w;
 		}
 
 		public Tuple<double[], double[]> CalculateResponse(double[] localDisplacements) => throw new NotImplementedException();
@@ -72,7 +108,7 @@ namespace MGroup.FEM.Structural.Tests.FemExtentions
 
 		public Vector ConvertBodyForcesToNodal(double uniformLoadZ)
 		{
-			double a = 0.5 * (Nodes[1].X - Nodes[2].X);
+			double a = 0.5 * (Nodes[1].X - Nodes[0].X);
 			double b = 0.5 * (Nodes[2].Y - Nodes[1].Y);
 			double q = uniformLoadZ;
 
@@ -104,7 +140,7 @@ namespace MGroup.FEM.Structural.Tests.FemExtentions
 		public IMatrix StiffnessMatrix()
 		{
 			// Constants
-			double a = 0.5 * (Nodes[1].X - Nodes[2].X);
+			double a = 0.5 * (Nodes[1].X - Nodes[0].X);
 			double b = 0.5 * (Nodes[2].Y - Nodes[1].Y);
 			double p = Math.Pow(a / b, 2);
 			double v = poissonRatio;
@@ -166,15 +202,15 @@ namespace MGroup.FEM.Structural.Tests.FemExtentions
 			};
 
 			////Transpose - copy from lower triangle to upper triangle
-			//for (int i = 0; i < 12; i++)
-			//{
-			//	for (int j = i+1; j < 12; j++)
-			//	{
-			//		ke[i, j] = ke[j, i];
-			//	}
-			//}
-			//var result = Matrix.CreateFromArray(ke);
-			var result = TriangularLower.CreateFromArray(ke);
+			for (int i = 0; i < 12; i++)
+			{
+				for (int j = i + 1; j < 12; j++)
+				{
+					ke[i, j] = ke[j, i];
+				}
+			}
+			var result = Matrix.CreateFromArray(ke);
+			//var result = TriangularLower.CreateFromArray(ke);
 
 			// Finally multiply with D / (60 * a * b)
 			result.ScaleIntoThis(bendingStiffness / (60 * a * b));

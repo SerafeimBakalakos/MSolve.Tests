@@ -7,8 +7,9 @@ using System.Threading.Tasks;
 using MGroup.Constitutive.Structural;
 using MGroup.Constitutive.Structural.BoundaryConditions;
 using MGroup.FEM.Structural.Tests.Commons;
-using MGroup.FEM.Structural.Tests.FemExtentions;
-using MGroup.FEM.Structural.Tests.Plotting;
+using MGroup.FEM.Structural.Tests.Plates.Commons;
+using MGroup.FEM.Structural.Tests.Plates.FemExtentions;
+using MGroup.FEM.Structural.Tests.Plates.Plotting;
 using MGroup.LinearAlgebra.Vectors;
 using MGroup.MSolve.Discretization.Entities;
 using MGroup.MSolve.Discretization.Meshes.Structured;
@@ -17,9 +18,10 @@ using MGroup.MSolve.Solution.AlgebraicModel;
 using MGroup.NumericalAnalyzers;
 using MGroup.Solvers.Direct;
 using MGroup.Solvers.Results;
+using TriangleNet;
 using Xunit;
 
-namespace MGroup.FEM.Structural.Tests.Integration
+namespace MGroup.FEM.Structural.Tests.Plates
 {
 	public static class ContinuousPlates4Test
 	{
@@ -28,27 +30,38 @@ namespace MGroup.FEM.Structural.Tests.Integration
 		[Fact]
 		public static void Run()
 		{
-			Model model = CreateModel();
+			(Model model, UniformCartesianMesh2D mesh) = CreateModel();
 			(IVector solution, IAlgebraicModel algebraicModel) = SolveModel(model);
+
+			string outputFolder = "C:\\Users\\Serafeim\\Desktop\\Pavlos\\plots";
+			var plotter = new PlateStructurePlotter(model, algebraicModel, mesh, outputFolder);
+
+			// Plot nodal displacements
+			plotter.PlotDisplacementsAtNodes(solution);
+
+			// Plot over a very fine grid
+			int ratio = 10;
+			int[] plotElements = new int[] { mesh.NumElements[0] * ratio, mesh.NumElements[1] * ratio };
+			var plotGrid = new UniformCartesianMesh2D.Builder(mesh.MinCoordinates, mesh.MaxCoordinates, plotElements)
+				.BuildMesh();
+			plotter.PlotDisplacementsAtGridPoints(plotGrid, solution);
 		}
 
-		
-
-		public static Model CreateModel()
+		public static (Model model, UniformCartesianMesh2D mesh) CreateModel()
 		{
 			// Problem properties
 			double Lx = 3.0;
-			double Ly = 3.0;
-			double thickness = 0.3;
-			double E = 2E6;
-			double v = 0.25;
-			int numNodesX = 49;
-			int numNodesY = 33;
+			double Ly = 2.0;
+			double thickness = 1; //0.3
+			double E = 52416; //2E6
+			double v = 0.3; //0.25
+			int numElemX = 48;
+			int numElemY = 32;
 			double q = -10;
 
 			// Mesh
 			var mesh = new UniformCartesianMesh2D.Builder(
-				new double[] {0, 0}, new double[] {Lx, Ly }, new int[] {numNodesX, numNodesY}).BuildMesh();
+				new double[] {0, 0}, new double[] {Lx, Ly }, new int[] {numElemX, numElemY}).BuildMesh();
 
 			// Nodes
 			var model = new Model();
@@ -76,7 +89,7 @@ namespace MGroup.FEM.Structural.Tests.Integration
 			}
 
 			// Boundary conditions
-			double distanceTol = Math.Min(Lx / (numNodesX - 1), Ly / (numNodesY - 1));
+			double distanceTol = 0.1 * Math.Min(Lx / (numElemX - 1), Ly / (numElemY - 1));
 			var nodeLocator = new NodeLocator(model, distanceTol);
 
 			// Supports
@@ -96,7 +109,7 @@ namespace MGroup.FEM.Structural.Tests.Integration
 			List<NodalLoad> nodalLoads = BodyForcesConverter.ApplyUniformLoadOnAllPlateElements(model, q, supports);
 			model.BoundaryConditions.Add(new StructuralBoundaryConditionSet(supports, nodalLoads));
 
-			return model;
+			return (model, mesh);
 		}
 
 		private static (IVector solution, IAlgebraicModel algebraicModel) SolveModel(Model model)
