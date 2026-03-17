@@ -59,33 +59,42 @@ namespace MGroup.FEM.Structural.Tests.Plates.FemExtentions
 
 		public IElementDofEnumerator DofEnumerator { get; set; } = new GenericDofEnumerator();
 
+		/// <summary>
+		/// Calculates [Mx My Mxy] moments at a given point. Mx = bending moment around axis x, My = bending moment around axis y,
+		/// Mxy = twisting moment.
+		/// </summary>
+		/// <param name="localCoords"></param>
+		/// <param name="nodalDisplacements"></param>
+		/// <returns></returns>
+		public double[] CalcSectionMomentsAt(double[] localCoords, double[] nodalDisplacements)
+		{
+			Matrix invA = CalcInverseA();
+
+			// Matrix vector 'β', with dimensions (3 x ndofs), needed to calculate curvatures
+			double x = localCoords[0];
+			double y = localCoords[1];
+			var beta = Matrix.CreateFromArray(new double[,]
+			{
+				{ 0, 0, 0, 2, 0, 0, 6*x, 2*y, 0, 0, 6*x*y, 0 },
+				{ 0, 0, 0, 0, 0, 2, 0, 0, 2 * x, 6 * y, 0, 6 * x * y },
+				{ 0, 0, 0, 0, 2, 0, 0, 4 * x, 4 * y, 0, 6 * x * x, 6 * y * y },
+			});
+
+			// Curvatures
+			var d = Vector.CreateFromArray(nodalDisplacements);
+			Vector curvatures = beta * (invA * d);
+
+			// Moments
+			double Mx = bendingStiffness * (curvatures[0] + poissonRatio * curvatures[1]);
+			double My = bendingStiffness * (curvatures[1] + poissonRatio * curvatures[0]);
+			double Mxy = bendingStiffness * (1 - poissonRatio) / 2 * curvatures[2];
+
+			return new double[] { Mx, My, Mxy };
+		}
+
 		public double CalcVerticalDisplacementAt(double[] localCoords, double[] nodalDisplacements)
 		{
-			// Calculate the inverse of matrix 'A', needed for the shape functions.
-			double a = 0.5 * (Nodes[1].X - Nodes[0].X);
-			double b = 0.5 * (Nodes[2].Y - Nodes[1].Y);
-			double a2 = a * a;
-			double a3 = a2 * a;
-			double a4 = a3 * a;
-			double b2 = b * b;
-			double b3 = b2 * b;
-			double b4 = b3 * b;
-
-			var invA = Matrix.CreateFromArray(new double[,] {
-				{  2*a3*b3, a3*b4, a4*b3, 2*a3*b3, a3*b4, -a4*b3, 2*a3*b3, -a3*b4, -a4*b3, 2*a3*b3, -a3*b4, a4*b3 },
-				{ - 3 * a2*b3, -a2*b4, -a3*b3, 3 * a2*b3, a2*b4, -a3*b3, 3 * a2*b3, -a2*b4, -a3*b3, -3 * a2*b3, a2*b4, -a3*b3 },
-				{ -3 * a3*b2, -a3*b3, -a4*b2, -3 * a3*b2, -a3*b3, a4*b2, 3 * a3*b2, -a3*b3, -a4*b2, 3 * a3*b2, -a3*b3, a4*b2 },
-				{ 0, 0, -a2*b3, 0, 0, a2*b3, 0, 0, a2*b3, 0, 0, -a2*b3 },
-				{ 4 * a2*b2, a2*b3, a3*b2, -4 * a2*b2, -a2*b3, a3*b2, 4 * a2*b2, -a2*b3, -a3*b2, -4 * a2*b2, a2*b3, -a3*b2 },
-				{ 0, -a3*b2, 0, 0, -a3*b2, 0, 0, a3*b2, 0, 0, a3*b2, 0 },
-				{ b3, 0, a*b3, -b3, 0, a*b3, -b3, 0, a*b3, b3, 0, a*b3 },
-				{ 0, 0, a2*b2, 0, 0, -a2*b2, 0, 0, a2*b2, 0, 0, -a2*b2 },
-				{ 0, a2*b2, 0, 0, -a2*b2, 0, 0, a2*b2, 0, 0, -a2*b2, 0 },
-				{ a3, a3*b, 0, a3, a3*b, 0, -a3, a3*b, 0, -a3, a3*b, 0 },
-				{ -b2, 0, -a*b2, b2, 0, -a*b2, -b2, 0, a*b2, b2, 0, a*b2 },
-				{ -a2, -a2*b, 0, a2, a2*b, 0, -a2, a2*b, 0, a2, -a2*b, 0 },
-			});
-			invA.ScaleIntoThis(1 / (8 * a3 * b3));
+			Matrix invA = CalcInverseA();
 
 			// Row vector 'x', with dimensions (1 x ndofs), needed to calculate the shape functions
 			double x = localCoords[0];
@@ -94,9 +103,9 @@ namespace MGroup.FEM.Structural.Tests.Plates.FemExtentions
 				1, x, y, x*x, x*y, y*y, x*x*x, x*x*y, x*y*y,  y*y*y, x*x*x*y, x*y*y*y 
 			});
 
-			// Apply them
-			var u = Vector.CreateFromArray(nodalDisplacements);
-			double w = vectorX * (invA * u);
+			// Perform the interpolation
+			var d = Vector.CreateFromArray(nodalDisplacements);
+			double w = vectorX * (invA * d);
 			return w;
 		}
 
@@ -201,7 +210,7 @@ namespace MGroup.FEM.Structural.Tests.Plates.FemExtentions
 				{ k12_1, k12_2, k12_3, -k91, -k92, k93, -k61, k62, k63, k31, -k32, k33 }
 			};
 
-			////Transpose - copy from lower triangle to upper triangle
+			//Transpose - copy from lower triangle to upper triangle
 			for (int i = 0; i < 12; i++)
 			{
 				for (int j = i + 1; j < 12; j++)
@@ -215,6 +224,39 @@ namespace MGroup.FEM.Structural.Tests.Plates.FemExtentions
 			// Finally multiply with D / (60 * a * b)
 			result.ScaleIntoThis(bendingStiffness / (60 * a * b));
 			return result;
+		}
+
+		/// <summary>
+		/// Calculate the inverse of matrix 'A', needed for the shape functions
+		/// </summary>
+		private Matrix CalcInverseA()
+		{
+			double a = 0.5 * (Nodes[1].X - Nodes[0].X);
+			double b = 0.5 * (Nodes[2].Y - Nodes[1].Y);
+			double a2 = a * a;
+			double a3 = a2 * a;
+			double a4 = a3 * a;
+			double b2 = b * b;
+			double b3 = b2 * b;
+			double b4 = b3 * b;
+
+			var invA = Matrix.CreateFromArray(new double[,] {
+				{  2*a3*b3, a3*b4, a4*b3, 2*a3*b3, a3*b4, -a4*b3, 2*a3*b3, -a3*b4, -a4*b3, 2*a3*b3, -a3*b4, a4*b3 },
+				{ - 3 * a2*b3, -a2*b4, -a3*b3, 3 * a2*b3, a2*b4, -a3*b3, 3 * a2*b3, -a2*b4, -a3*b3, -3 * a2*b3, a2*b4, -a3*b3 },
+				{ -3 * a3*b2, -a3*b3, -a4*b2, -3 * a3*b2, -a3*b3, a4*b2, 3 * a3*b2, -a3*b3, -a4*b2, 3 * a3*b2, -a3*b3, a4*b2 },
+				{ 0, 0, -a2*b3, 0, 0, a2*b3, 0, 0, a2*b3, 0, 0, -a2*b3 },
+				{ 4 * a2*b2, a2*b3, a3*b2, -4 * a2*b2, -a2*b3, a3*b2, 4 * a2*b2, -a2*b3, -a3*b2, -4 * a2*b2, a2*b3, -a3*b2 },
+				{ 0, -a3*b2, 0, 0, -a3*b2, 0, 0, a3*b2, 0, 0, a3*b2, 0 },
+				{ b3, 0, a*b3, -b3, 0, a*b3, -b3, 0, a*b3, b3, 0, a*b3 },
+				{ 0, 0, a2*b2, 0, 0, -a2*b2, 0, 0, a2*b2, 0, 0, -a2*b2 },
+				{ 0, a2*b2, 0, 0, -a2*b2, 0, 0, a2*b2, 0, 0, -a2*b2, 0 },
+				{ a3, a3*b, 0, a3, a3*b, 0, -a3, a3*b, 0, -a3, a3*b, 0 },
+				{ -b2, 0, -a*b2, b2, 0, -a*b2, -b2, 0, a*b2, b2, 0, a*b2 },
+				{ -a2, -a2*b, 0, a2, a2*b, 0, -a2, a2*b, 0, a2, -a2*b, 0 },
+			});
+			invA.ScaleIntoThis(1 / (8 * a3 * b3));
+
+			return invA;
 		}
 	}
 }

@@ -44,7 +44,10 @@ namespace MGroup.FEM.Structural.Tests.Plates
 			int[] plotElements = new int[] { mesh.NumElements[0] * ratio, mesh.NumElements[1] * ratio };
 			var plotGrid = new UniformCartesianMesh2D.Builder(mesh.MinCoordinates, mesh.MaxCoordinates, plotElements)
 				.BuildMesh();
-			plotter.PlotDisplacementsAtGridPoints(plotGrid, solution);
+			//plotter.PlotDisplacementsAtGridPoints(plotGrid, solution);
+
+			// Plot section moments
+			plotter.PlotMomentsAtGridPoints(plotGrid, solution);
 		}
 
 		public static (Model model, UniformCartesianMesh2D mesh) CreateModel()

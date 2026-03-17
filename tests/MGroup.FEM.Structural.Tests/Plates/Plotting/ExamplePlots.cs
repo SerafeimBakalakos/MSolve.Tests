@@ -43,8 +43,8 @@ namespace MGroup.FEM.Structural.Tests.Plates.Plotting
 				w.Add(new double[] { 0, 0, f[n] });
 			}
 
-			VtkExporter.WriteSurfaceWithCells("C:\\Users\\Serafeim\\Desktop\\Pavlos\\surface_scalar.vtk", mesh, f);
-			VtkExporter.WriteSurfaceWithCells("C:\\Users\\Serafeim\\Desktop\\Pavlos\\surface_vector.vtk", mesh, w);
+			VtkExporter.WriteScalarField("C:\\Users\\Serafeim\\Desktop\\Pavlos\\surface_scalar.vtk", mesh, f);
+			VtkExporter.WriteVectorField("C:\\Users\\Serafeim\\Desktop\\Pavlos\\surface_vector.vtk", mesh, w);
 		}
 	}
 }

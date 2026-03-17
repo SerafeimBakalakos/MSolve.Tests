@@ -51,7 +51,7 @@ namespace MGroup.FEM.Structural.Tests.Plates.Plotting
 			}
 
 			string file = Path.Combine(directoryPath, "displacements_at_nodes.vtk");
-			VtkExporter.WriteSurfaceWithCells(file, mesh, pointDisplacements);
+			VtkExporter.WriteVectorField(file, mesh, pointDisplacements);
 		}
 
 		public void PlotDisplacementsAtGridPoints(UniformCartesianMesh2D plotGrid, IVector globalFreeDisplacements)
@@ -69,7 +69,37 @@ namespace MGroup.FEM.Structural.Tests.Plates.Plotting
 			}
 
 			string file = Path.Combine(directoryPath, "displacements.vtk");
-			VtkExporter.WriteSurfaceWithCells(file, plotGrid, pointDisplacements);
+			VtkExporter.WriteVectorField(file, plotGrid, pointDisplacements);
+		}
+
+		public void PlotMomentsAtGridPoints(UniformCartesianMesh2D plotGrid, IVector globalFreeDisplacements)
+		{
+			int numPoints = plotGrid.NumNodesTotal;
+
+			var momentsMx = new double[numPoints];
+			var momentsMy = new double[numPoints];
+			var momentsMxy = new double[numPoints];
+
+			for (int p = 0; p < numPoints; p++)
+			{
+				double[] globalCoords = plotGrid.GetNodeCoordinates(plotGrid.GetNodeIdx(p));
+				(int elementID, double[] localCoords) = GlobalToLocalCoords(globalCoords);
+				var element = (PlateElementRectangle4Nodes3Dofs)model.ElementsDictionary[elementID];
+				double[] displAtElementNodes = algebraicModel.ExtractElementVector(globalFreeDisplacements, element);
+
+				double[] M = element.CalcSectionMomentsAt(localCoords, displAtElementNodes);
+				momentsMx[p] = - M[0];
+				momentsMy[p] = - M[1];
+				momentsMxy[p] = - M[2];
+			}
+
+			var pointMoments = new Dictionary<string, double[]>(3);
+			pointMoments["Mx"] = momentsMx;
+			pointMoments["My"] = momentsMy;
+			pointMoments["Mxy"] = momentsMxy;
+
+			string file = Path.Combine(directoryPath, "section_moments.vtk");
+			VtkExporter.WriteScalarFields(file, plotGrid, pointMoments);
 		}
 
 		private (int elementID, double[] localCoords) GlobalToLocalCoords(double[] globalCoords)

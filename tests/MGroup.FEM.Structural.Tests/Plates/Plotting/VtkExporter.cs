@@ -58,7 +58,7 @@ namespace MGroup.FEM.Structural.Tests.Plates.Plotting
 			}
 		}
 
-		public static void WriteSurfaceWithCells(string filename, UniformCartesianMesh2D mesh, double[] scalarValuesAtNodes)
+		public static void WriteScalarField(string filename, UniformCartesianMesh2D mesh, double[] scalarValuesAtNodes)
 		{
 			if (mesh.NumNodesTotal != scalarValuesAtNodes.Length)
 			{
@@ -106,7 +106,61 @@ namespace MGroup.FEM.Structural.Tests.Plates.Plotting
 			}
 		}
 
-		public static void WriteSurfaceWithCells(string filename, UniformCartesianMesh2D mesh, List<double[]> vectorValuesAtNodes)
+		public static void WriteScalarFields(string filename, UniformCartesianMesh2D mesh, Dictionary<string, double[]> valuesAtNodesPerScalarField)
+		{
+			using (StreamWriter sw = new StreamWriter(filename))
+			{
+				sw.WriteLine("# vtk DataFile Version 3.0");
+				sw.WriteLine("Structured surface with quad cells");
+				sw.WriteLine("ASCII");
+				sw.WriteLine("DATASET UNSTRUCTURED_GRID");
+
+				// Points
+				sw.WriteLine($"POINTS {mesh.NumNodesTotal} float");
+				for (int i = 0; i < mesh.NumNodesTotal; i++)
+				{
+					double[] coords = mesh.GetNodeCoordinates(mesh.GetNodeIdx(i));
+					sw.WriteLine($"{coords[0]} {coords[1]} 0.0");
+				}
+
+				// Cells
+				sw.WriteLine($"CELLS {mesh.NumElementsTotal} {mesh.NumElementsTotal * 5}"); // 4 points + 1 for size
+				for (int i = 0; i < mesh.NumElementsTotal; i++)
+				{
+					int[] nodes = mesh.GetElementConnectivity(i);
+					sw.WriteLine($"4 {nodes[0]} {nodes[1]} {nodes[2]} {nodes[3]}");
+				}
+
+				// Cell types: 9 = quad
+				sw.WriteLine($"CELL_TYPES {mesh.NumElementsTotal}");
+				for (int i = 0; i < mesh.NumElementsTotal; i++)
+				{
+					sw.WriteLine("9");
+				}
+
+				// Point scalar fields
+				sw.WriteLine($"POINT_DATA {mesh.NumNodesTotal}");
+				foreach (var field in valuesAtNodesPerScalarField)
+				{
+					string name = field.Key;
+					double[] values = field.Value;
+
+					if (mesh.NumNodesTotal != values.Length)
+					{
+						throw new ArgumentException($"Field {name} has {values.Length} values, while the mesh has {mesh.NumNodesTotal} nodes");
+					}
+
+					sw.WriteLine($"SCALARS {field.Key} float 1");
+					sw.WriteLine("LOOKUP_TABLE default");
+					for (int i = 0; i < mesh.NumNodesTotal; i++)
+					{
+						sw.WriteLine(values[i]);
+					}
+				}
+			}
+		}
+
+		public static void WriteVectorField(string filename, UniformCartesianMesh2D mesh, List<double[]> vectorValuesAtNodes)
 		{
 			if (mesh.NumNodesTotal != vectorValuesAtNodes.Count)
 			{
